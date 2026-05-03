@@ -1,0 +1,7 @@
+/target
+*.swp
+.DS_Store
+
+# Bench fixtures land in $TMPDIR (default /tmp) — never inside the repo.
+# The grep fixture ('iouring-grep' subdir) is reused across runs to keep
+# cold-cache state consistent; delete manually if disk gets tight.

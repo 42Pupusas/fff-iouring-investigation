@@ -1,0 +1,78 @@
+[package]
+name = "fff-iouring-investigation"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Empirical investigation of whether io_uring would help fff-core's IO paths"
+repository = "https://github.com/42pupusas/fff-iouring-investigation"
+publish = false
+
+# This crate is a NOT a library or a tool — it is a set of standalone
+# benchmark binaries plus their shared harness, used to answer one
+# question: should fff-core (https://github.com/dmtrKovalenko/fff.nvim)
+# adopt io_uring for any of its IO paths?
+#
+# Findings: see README.md and FINDINGS.md. Short version: no, it
+# shouldn't. Each of the four IO sites in fff-core (watcher, initial
+# scan, grep file reads, frecency LMDB) was tested against an io_uring
+# alternative. The current rayon + mmap + sync-syscall design wins on
+# every workload measured.
+
+[dependencies]
+ququmatz = "0.9.1"   # zero-dep io_uring bindings via raw syscalls
+rayon = "1"          # the control we're trying to beat
+
+# === Watcher-fd benchmarks ============================================
+# Question: would binding the inotify fd to an io_uring read replace
+# the two-thread debouncer model in fff's background_watcher.rs?
+# Answer: no — see results/2026-05-03.md.
+
+[[bin]]
+name = "inotify-baseline"
+path = "src/bin/inotify_baseline.rs"
+
+[[bin]]
+name = "inotify-iouring"
+path = "src/bin/inotify_iouring.rs"
+
+[[bin]]
+name = "watcher-collapsed"
+path = "src/bin/watcher_collapsed.rs"
+
+# === Initial-scan stat benchmarks =====================================
+# Question: would batched OP_STATX beat rayon-parallel fs::metadata
+# for fff's WalkBuilder phase?
+# Answer: matches rayon at ~8 cores, loses to it at 16.
+
+[[bin]]
+name = "scan-sync"
+path = "src/bin/scan_sync.rs"
+
+[[bin]]
+name = "scan-rayon"
+path = "src/bin/scan_rayon.rs"
+
+[[bin]]
+name = "scan-iouring"
+path = "src/bin/scan_iouring.rs"
+
+# === Grep-style cold-cache read benchmarks ============================
+# Question: would batched OP_READ beat rayon + mmap on cold cache,
+# where iouring's deep queue should overlap block-layer reads?
+# Answer: 6× slower — kernel readahead under mmap dominates.
+
+[[bin]]
+name = "grep-rayon-mmap"
+path = "src/bin/grep_rayon_mmap.rs"
+
+[[bin]]
+name = "grep-rayon-read"
+path = "src/bin/grep_rayon_read.rs"
+
+[[bin]]
+name = "grep-iouring"
+path = "src/bin/grep_iouring.rs"
+
+[profile.release]
+debug = true        # so perf/flamegraph can attribute samples
+lto = "thin"
